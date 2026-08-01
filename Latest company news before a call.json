@@ -1,0 +1,330 @@
+{
+  "name": "Latest company news before a call",
+  "nodes": [
+    {
+      "parameters": {
+        "fields": {
+          "values": [
+            {
+              "name": "apiKey",
+              "stringValue": "32aa914c947342169c4998b6701a77e0"
+            },
+            {
+              "name": "newsAge",
+              "type": "numberValue",
+              "numberValue": "10"
+            },
+            {
+              "name": "maxArticles",
+              "stringValue": "20"
+            },
+            {
+              "name": "emails"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5450278a-4561-4061-89f6-0449960c6461",
+      "name": "Setup",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        224,
+        368
+      ],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "fields": {
+          "values": [
+            {
+              "name": "companyName",
+              "stringValue": "={{ $json.summary.toLowerCase().replace('meeting with', '').replace('call with', '').trim() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fb27e321-5b4f-4fda-83c1-6f8f8e2d5ff3",
+      "name": "Extract company name",
+      "type": "n8n-nodes-base.set",
+      "position": [
+        912,
+        160
+      ],
+      "typeVersion": 3.2
+    },
+    {
+      "parameters": {
+        "content": "### Latest company news before a call\n\nThis workflow will send you a list of latest news about a company for every meeting in your calendar each day, keeping you up to date with your leads and meeting partners.\n",
+        "height": 192,
+        "width": 436,
+        "color": 4
+      },
+      "id": "43c132fe-31c2-46a3-9e4e-77c77a1f29e5",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        48,
+        -16
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "d4d83ace-d2d5-48ac-8b75-1b0dbf808975",
+      "name": "Every morning @ 7",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        0,
+        368
+      ],
+      "typeVersion": 1.1
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "combinator": "or",
+          "conditions": [
+            {
+              "id": "bcfb06b1-d365-43a8-9802-869529baca98",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              },
+              "leftValue": "={{ $json.summary.toLowerCase() }}",
+              "rightValue": "call with"
+            },
+            {
+              "id": "4ea43ccf-d586-4985-87db-fc1e9f734351",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              },
+              "leftValue": "={{ $json.summary.toLowerCase() }}",
+              "rightValue": "meeting with"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e7085967-f119-4f5c-9a36-b51643550068",
+      "name": "Filter meetings",
+      "type": "n8n-nodes-base.if",
+      "position": [
+        640,
+        368
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "url": "=https://newsapi.org/v2/everything?apiKey={{ $('Setup').first().json.apiKey }}&q={{ $json.companyName }}&from={{ DateTime.now().minus({ days: $('Setup').first().json.newsAge }).toFormat('yyyy-MM-dd') }}&sortBy=publishedAt&language=en&pageSize={{ $('Setup').first().json.maxArticles }}&searchIn=title",
+        "options": {}
+      },
+      "id": "cd22660d-4eaf-4841-a354-ca12a3caa3be",
+      "name": "Get latest news",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        1104,
+        160
+      ],
+      "typeVersion": 4.1
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const articles = $input.item.json.articles || [];\n\nlet message = \"\";\n\nif (articles.length === 0) {\n  message = \" ready for this project.\";\n} else {\n  message = \"📰 Latest Company News\\n\\n\";\n\n  for (const article of articles) {\n    message += `📰 ${article.title}\\n`;\n\n    if (article.description) {\n      message += `${article.description}\\n`;\n    } else if (article.content) {\n      message += `${article.content}\\n`;\n    }\n\n    if (article.source?.name) {\n      message += `Source: ${article.source.name}\\n`;\n    }\n\n    message += `Read More: ${article.url}\\n`;\n    message += \"────────────────────────\\n\\n\";\n  }\n}\n\nreturn {\n  message\n};"
+      },
+      "id": "b5a968d7-5381-4af0-bd09-b539ae418dac",
+      "name": "Format for email",
+      "type": "n8n-nodes-base.code",
+      "position": [
+        1312,
+        160
+      ],
+      "typeVersion": 2
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Get meetings for today').item.json.creator.email }}",
+        "subject": "=Latest news for '{{ $('Extract company name').item.json.summary }}'",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {}
+      },
+      "id": "df6053b4-d79e-41a7-a8bb-dad0692590dc",
+      "name": "Send news",
+      "type": "n8n-nodes-base.gmail",
+      "position": [
+        1504,
+        160
+      ],
+      "typeVersion": 2.1,
+      "webhookId": "08922ba7-f4dd-43e9-8eae-f0ab0e889699",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "UrDPjY6ho7LohAiJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "67c583d6-fe7d-493a-b5ac-1c05b9c68021",
+      "name": "No meetings today",
+      "type": "n8n-nodes-base.noOp",
+      "position": [
+        1504,
+        384
+      ],
+      "typeVersion": 1
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "n8n.aiagentautomation5@gmail.com",
+          "mode": "list",
+          "cachedResultName": "n8n.aiagentautomation5@gmail.com"
+        },
+        "options": {
+          "timeMin": "={{ $today }}",
+          "timeMax": "={{ $today.plus({ days: 1 }) }}",
+          "singleEvents": true
+        }
+      },
+      "id": "c6897362-53bd-4e46-b81b-9a23215e7715",
+      "name": "Get meetings for today",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [
+        464,
+        368
+      ],
+      "typeVersion": 1,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "WiK6oFDyrfS5i0gt",
+          "name": "Google Calendar account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Setup": {
+      "main": [
+        [
+          {
+            "node": "Get meetings for today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter meetings": {
+      "main": [
+        [
+          {
+            "node": "Extract company name",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No meetings today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get latest news": {
+      "main": [
+        [
+          {
+            "node": "Format for email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format for email": {
+      "main": [
+        [
+          {
+            "node": "Send news",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every morning @ 7": {
+      "main": [
+        [
+          {
+            "node": "Setup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract company name": {
+      "main": [
+        [
+          {
+            "node": "Get latest news",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get meetings for today": {
+      "main": [
+        [
+          {
+            "node": "Filter meetings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a42c7fe2-4a3b-4ae4-9f87-52ab39395ee7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "20144a660621a6b405b25d960271b83238d6cd6bd2eb4565b315965ac01a1771"
+  },
+  "nodeGroups": [],
+  "id": "mAWDKQIEL8wBwjlh",
+  "tags": []
+}
